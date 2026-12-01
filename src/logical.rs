@@ -497,7 +497,7 @@ fn major_at_least(major: &str, at_least: u32) -> bool {
 
 /// PostgreSQL 19's sequence synchronisation, as a script to follow.
 ///
-/// What it shows, measured on 19beta4: CREATE SUBSCRIPTION copies a sequence's
+/// What it shows, measured on 19beta4 and 19.0: CREATE SUBSCRIPTION copies a sequence's
 /// value once, along with the rows. After that, rows keep replicating but the
 /// sequence does not -- the subscriber's stays where it was -- until ALTER
 /// SUBSCRIPTION ... REFRESH SEQUENCES brings it level. Skip that before

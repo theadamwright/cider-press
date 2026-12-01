@@ -11,7 +11,7 @@
 ARG DEBIAN_VERSION=13
 FROM debian:${DEBIAN_VERSION}-slim
 
-ARG PG_MAJOR=18
+ARG PG_MAJOR=19
 
 LABEL org.opencontainers.image.title="cider-press-logical" \
       org.opencontainers.image.description="Community PostgreSQL node for logical replication on Apple container" \
@@ -37,16 +37,24 @@ ENV LANG=en_US.UTF-8
 #
 # Released versions are in PGDG's `main` component. Betas and release
 # candidates of the next major are published in a component named after it
-# (`19`) until the release, so that component is added for whatever major is
-# asked for. Today that makes PG_MAJOR=19 install the newest 19 pre-release; a
-# rebuild picks up the next one, and after 19.0 ships it comes from `main`
-# (apt prefers it, since "19.0" sorts after "19~rc1"). For a released major,
-# the extra component is harmless.
+# (`20`, say) until the release, so that component is added for whatever major
+# is asked for: a major still in beta installs its newest pre-release, and once
+# it ships the same build installs the release from `main` (apt prefers it,
+# since "20.0" sorts after "20~rc1"). For a released major the extra component
+# is harmless, and before PGDG has one for the next major apt only warns.
+# A rebuild only picks up a newer package with --no-cache: otherwise this
+# layer comes from the build cache unchanged.
 #
 # Debian's packaging creates and starts a cluster called "main" as part of the
 # install. The entrypoint makes its own on the volume instead, so that is
 # switched off first (postgresql-common owns the setting), and nothing is left
 # under /var/lib/postgresql to be confused with the real PGDATA.
+#
+# The image also records its server's catalog version, read from a throwaway
+# initdb. It changes between betas, release candidates and the release of the
+# same major, and a data directory only opens with the catalog version it was
+# made with, so the entrypoint compares the two and says what to do, rather
+# than leaving Postgres's "database files are incompatible with server".
 RUN set -eu; \
     install -d /usr/share/keyrings; \
     curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
@@ -65,6 +73,12 @@ RUN set -eu; \
     test -x "${PG_BINDIR}/postgres" || { echo "no postgres in ${PG_BINDIR}" >&2; exit 1; }; \
     PG_PACKAGE_VERSION="$(dpkg-query -W -f='${Version}' "postgresql-${PG_MAJOR}")"; \
     echo "installed postgresql-${PG_MAJOR} ${PG_PACKAGE_VERSION} ($("${PG_BINDIR}/postgres" --version))"; \
+    catdir="$(mktemp -d)"; chown postgres "${catdir}"; \
+    setpriv --reuid=postgres --regid=postgres --init-groups \
+      "${PG_BINDIR}/initdb" --pgdata="${catdir}" --no-locale --encoding=UTF8 >/dev/null; \
+    CATALOG_VERSION="$("${PG_BINDIR}/pg_controldata" "${catdir}" | sed -n 's/^Catalog version number: *//p')"; \
+    rm -rf "${catdir}"; \
+    test -n "${CATALOG_VERSION}" || { echo "could not read the catalog version" >&2; exit 1; }; \
     install -d /etc/cider-press; \
     { \
       echo "PG_FLAVOR=pgdg"; \
@@ -72,6 +86,7 @@ RUN set -eu; \
       echo "PG_PACKAGE_VERSION=${PG_PACKAGE_VERSION}"; \
       echo "PG_BINDIR=${PG_BINDIR}"; \
       echo "PG_SUPERUSER=postgres"; \
+      echo "CATALOG_VERSION=${CATALOG_VERSION}"; \
     } > /etc/cider-press/image.env; \
     install -d /opt/cider-press; \
     ln -sfn "${PG_BINDIR}" /opt/cider-press/bin; \

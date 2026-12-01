@@ -301,12 +301,12 @@ impl LogicalConfig {
     /// `cider logical`'s settings, all under `CIDER_LOGICAL_*` so none can be
     /// confused with PGD's. Only called from [`Config::load`].
     fn from_env() -> Self {
-        let pg_major = var("CIDER_LOGICAL_PG_MAJOR", "18");
+        let pg_major = var("CIDER_LOGICAL_PG_MAJOR", "19");
         LogicalConfig {
             nodes: 2,
             host_prefix: var("CIDER_LOGICAL_HOST_PREFIX", "dolores-"),
             volume_prefix: var("CIDER_LOGICAL_VOLUME_PREFIX", "cider-press-"),
-            // One image per major, so switching between 18 and 19 for a demo
+            // One image per major, so switching between 19 and 18 for a demo
             // is a pomace and an up, not a rebuild each way.
             image: var(
                 "CIDER_LOGICAL_IMAGE",

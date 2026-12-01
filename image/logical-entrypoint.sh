@@ -72,6 +72,22 @@ if [ -f "$MARKER" ] && [ -s "${PGDATA}/PG_VERSION" ]; then
      then build and up again with CIDER_LOGICAL_PG_MAJOR=${PG_MAJOR}. Or go back
      to CIDER_LOGICAL_PG_MAJOR=${data_major} to keep it."
     fi
+
+    # The same major is not always enough: the catalog version changes between
+    # a major's betas, release candidates and release, and a data directory
+    # only opens with the one it was made with. The image records its own
+    # (older images don't, and are not checked).
+    data_catalog="$(pg_controldata "$PGDATA" 2>/dev/null | sed -n 's/^Catalog version number: *//p')"
+    if [ -n "${CATALOG_VERSION:-}" ] && [ -n "$data_catalog" ] && [ "$data_catalog" != "$CATALOG_VERSION" ]; then
+        die "this node's volume was made by a different build of PostgreSQL ${PG_MAJOR}
+     (catalog version ${data_catalog}; this image's is ${CATALOG_VERSION}).
+
+     That happens between a major's betas, release candidates and its release:
+     a data directory can't move between them. This image is ${PG_PACKAGE_VERSION}.
+     To start over on it, which deletes this pair's data:
+       cider logical pomace
+     then up again. Or rebuild the image the volume was made with to keep it."
+    fi
 fi
 
 if [ ! -f "$MARKER" ]; then
