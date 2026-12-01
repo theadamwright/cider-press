@@ -194,7 +194,8 @@ specifically, which lags x86_64.
 
 **`cider logical`'s image is on Debian 13** (`CIDER_LOGICAL_DEBIAN_VERSION`),
 pinned separately. PGDG published PostgreSQL 16-18 for Debian 13 arm64 within
-weeks of its release, so there was no reason to hold it back. It also makes the
+weeks of its release, and 19 from its release, so there was no reason to hold
+it back. It also makes the
 logical image the early test of `lib/node-common.sh` on Debian 13, so when PGD
 moves, the library will already be proven there. The cost, until PGD moves too,
 is that a change to the library has to be checked on both Debian 12 and 13.
@@ -394,14 +395,17 @@ Only `PG_FLAVOR=pge` has ever been built. The `epas` and `pg` branches of the
 Dockerfile are written, and reference packages that exist for Debian 12 arm64,
 but no cluster has been stood up on either. Treat them as plausible, not proven.
 
-`cider logical` on its defaults (PostgreSQL 18, Debian 13) has been built and
-run end to end: the printed wiring SQL pasted as-is, replication in both
-directions, no echo loop, and a forced `insert_exists` conflict showing in
-`status`. PostgreSQL 19beta4 (`CIDER_LOGICAL_PG_MAJOR=19`) has been built and
-run end to end too: the printed sequence-synchronisation script followed as
-printed, and a pair whose data is 19 refusing an 18 image with the version
-message. 18 was rebuilt with the pre-release component added and still
-installs 18.6. Versions below 18 have not been tried.
+`cider logical` on its defaults (PostgreSQL 19.0, Debian 13) has been built
+and run end to end: replication in both directions, and the printed
+sequence-synchronisation script followed as printed (the subscriber at 5, then
+20 after `REFRESH SEQUENCES`, then 21 for its first insert). A pair whose data
+was made on 19beta4 refuses the 19.0 image with the catalog-version message
+rather than Postgres's "database files are incompatible with server". Before
+19 shipped, 18 was the default: the printed wiring SQL pasted as-is, no echo
+loop, and a forced `insert_exists` conflict showing in `status`; 19beta4 was
+run end to end too, and a pair whose data is 19 refused an 18 image with the
+version message. 18 was rebuilt with the pre-release component added and still
+installed 18.6. Versions below 18 have not been tried.
 
 Both conflict recipes in the README were run on 19beta4 with
 `track_commit_timestamp` on: `insert_exists` stopping replication, and
@@ -414,9 +418,15 @@ timestamps in `GetTupleTransactionInfo`, which returns early when
 
 Pre-releases come from PGDG's per-major component (`trixie-pgdg 19`), which
 the logical Dockerfile adds for whatever major is asked for. That's how 19
-installs before 19.0 ships, and why a rebuild is all it takes to move from one
-pre-release to the next. apt prefers the released version once it exists
-(`19.0` sorts after `19~rc1`), so nothing needs undoing at release.
+installed before 19.0 shipped, and why a rebuild is all it takes to move from
+one pre-release to the next, as long as it's `--no-cache`: otherwise the
+install layer comes from the build cache and nothing changes. apt prefers the
+released version once it exists (`19.0` sorts after `19~rc1`), so nothing
+needs undoing at release; it did install 19.0 that way. The data directory is
+another matter: the catalog version changes between a major's pre-releases and
+its release, so a pair made on one can't be opened by the next. The image
+records its catalog version and the entrypoint checks it, so `up` says so
+instead of failing at Postgres's startup.
 
 `cider efm` on its defaults (EFM 5.4, PGE 18, Debian 12) has been built and run
 end to end: writes through the load balancer from macOS reaching both standbys,

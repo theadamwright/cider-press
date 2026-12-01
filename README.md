@@ -477,7 +477,7 @@ CIDER_POOL_MODE=transaction ./cider pgd up      # or set it in .env
 
 Two community PostgreSQL nodes, `dolores-1` and `dolores-2`, built from the
 [PGDG](https://www.postgresql.org/download/linux/debian/) repository on Debian 13,
-both with `wal_level = logical`: version 18 by default, or
+both with `wal_level = logical`: version 19 by default, or
 [any other](#choosing-a-postgresql-version), including the next release before
 it ships. cider creates the nodes; the replication between
 them is yours to create, which is the point: it's a quick way to see what core
@@ -806,42 +806,66 @@ To start again from nothing, run
 
 ### Choosing a PostgreSQL version
 
-Both nodes run the same major version, 18 by default. Pick another with
+Both nodes run the same major version, 19 by default. Pick another with
 `CIDER_LOGICAL_PG_MAJOR`, which works for any version PGDG publishes for Debian
 13, **including the next release before it ships**:
 
 ```bash
-CIDER_LOGICAL_PG_MAJOR=19 ./cider logical build
+CIDER_LOGICAL_PG_MAJOR=18 ./cider logical build
 ```
 
 ```bash
-CIDER_LOGICAL_PG_MAJOR=19 ./cider logical up
+CIDER_LOGICAL_PG_MAJOR=18 ./cider logical up
 ```
 
 PGDG publishes betas and release candidates of the next major in a repository
 component of their own, named after it. The build adds that component for
-whatever major you ask for, so 19 installs the newest 19 pre-release (19beta4 as
-of this writing). Rebuild to pick up the next one, RC1 included, with no change
-to cider. Once 19.0 ships, the same command installs the release. `status` shows
-exactly what's running:
+whatever major you ask for, so once PGDG has 20's betas,
+`CIDER_LOGICAL_PG_MAJOR=20` installs the newest one, and the same command
+installs the release once it ships. A rebuild only picks up a newer package
+with `--no-cache`; otherwise the build reuses the image it made before:
+
+```bash
+./cider logical build --no-cache
+```
+
+`status` shows exactly what's running:
 
 ```
- dolores · logical replication · PostgreSQL 19beta4 · 2 nodes
+ dolores · logical replication · PostgreSQL 19.0 · 2 nodes
 ```
 
-Each major has its own image (`cider-press-logical:pg18`, `:pg19`), so building
+Each major has its own image (`cider-press-logical:pg19`, `:pg18`), so building
 one doesn't replace the other. A data directory can't change major version,
 though, so to switch an existing pair, start it again from nothing (`pomace`,
 then `build` and `up` with the new version). Pointing an existing pair at
 another version stops with a message saying exactly that, rather than a
 Postgres startup failure.
 
+The same goes within a major: a data directory made on one of its betas or
+release candidates can't be opened by the release, or by another pre-release.
+If you made a pair while 19 was in beta, `up` on a 19.0 image stops with a
+message saying so. Start it again on 19.0:
+
+```bash
+./cider logical pomace -y
+```
+
+```bash
+./cider logical build --no-cache
+```
+
+```bash
+./cider logical up
+```
+
 ### PostgreSQL 19: sequence synchronisation
 
 PostgreSQL 19 can publish sequences (`CREATE PUBLICATION ... FOR ALL
-SEQUENCES`). On 19, `./cider logical endpoints` prints a second script for it,
-one way from `dolores-1` to `dolores-2`: the case of moving to the subscriber in
-an upgrade or a switchover. What it shows, measured on 19beta4:
+SEQUENCES`). On 19, the default, `./cider logical endpoints` prints a second
+script for it, one way from `dolores-1` to `dolores-2`: the case of moving to the
+subscriber in an upgrade or a switchover. What it shows, measured on 19beta4 and
+again on 19.0:
 
 1. `CREATE SUBSCRIPTION` copies each sequence's value once, along with the rows.
 2. After that, **rows keep replicating but sequences don't.** With 20 orders on
@@ -1193,7 +1217,7 @@ both can run at once:
 | `dolores-1` | `cider-press-dolores-1` | **5442** |
 | `dolores-2` | `cider-press-dolores-2` | 5443 |
 
-Its image is `cider-press-logical:pg18` (one per major version), and its
+Its image is `cider-press-logical:pg19` (one per major version), and its
 database is `demo`.
 
 `cider efm up` creates four more:
@@ -1259,7 +1283,7 @@ be confused with PGD's. The shared ones above (`CIDER_DOMAIN`, `CIDER_PASSWORD`,
 
 | Variable | Default | |
 |---|---|---|
-| `CIDER_LOGICAL_PG_MAJOR` | `18` | 16 or later, for `origin = none`. The next major's newest beta or release candidate if it isn't released yet: 19 gives 19beta4 today |
+| `CIDER_LOGICAL_PG_MAJOR` | `19` | 16 or later, for `origin = none`. A major that isn't released yet gives its newest beta or release candidate |
 | `CIDER_LOGICAL_DEBIAN_VERSION` | `13` | Separate from PGD's `DEBIAN_VERSION` (12): PGDG supports new Debian releases months before EDB does |
 | `CIDER_LOGICAL_DB` | `demo` | The database both nodes create |
 | `CIDER_LOGICAL_PG_PORT_BASE` | `5442` | `dolores-1` gets this, `dolores-2` the next |
